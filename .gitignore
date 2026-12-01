@@ -1,0 +1,13 @@
+/out/
+/dist/
+/audit/
+*.log
+*.pdb
+*.exe
+*.exe.config
+*.zip
+*.cache
+*-result.json
+.vs/
+.env
+.env.*

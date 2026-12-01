@@ -1,0 +1,45 @@
+name: Build, verify and publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: public-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Fetch this exact public revision
+        shell: pwsh
+        env:
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          REVISION: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init .
+          if ($LASTEXITCODE -ne 0) { throw 'git init failed' }
+          git remote add origin $env:REPOSITORY_URL
+          if ($LASTEXITCODE -ne 0) { throw 'git remote failed' }
+          git fetch --depth=1 origin $env:REVISION
+          if ($LASTEXITCODE -ne 0) { throw 'git fetch failed' }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'git checkout failed' }
+      - name: Compile and run offline tests
+        shell: pwsh
+        run: .\build.ps1 -Test
+      - name: Publish version once without overwriting releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'v2.4.1'
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 1>$null 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Output 'This version already has a release. Nothing was replaced.'
+            exit 0
+          }
+          gh release create $tag dist/LeigodPauseGuard_Setup_2.4.1.exe dist/LeigodPauseGuard_2.4.1.zip dist/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'Leigod Pause Guard 2.4.1' --notes-file RELEASE_NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
